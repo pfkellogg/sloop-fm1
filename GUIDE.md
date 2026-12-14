@@ -194,6 +194,7 @@ The layers are **FX** (punch-in effects), **EDIT** (erase), **ARP** (note repeat
 | **OCT−** held while switching on | **USB rescue** (*SLOOP USB RESCUE*): install again from the browser |
 | **OCT− + OCT+** held while switching on | **hardware calibration**: teach each button and knob (also in the HOME menu → SYSTEM) |
 | **OCT− + OCT+** held 5 s, stopped | **update mode** (UBOOT): a countdown shows from 2 s; let go to cancel. Your work is saved first |
+| **ENV + LFO** held 1 s, then turn **MASTER** (Big Screen builds) | **MAX VOL**, the kid-safe volume cap: the screen shows *MAX VOL 45%* and the sound follows MASTER; let go and that is the loudest the FM-1 will play: MASTER's whole travel now goes from silence to that level (it still works all the way, only quieter). MASTER right up while setting: *MAX VOL OFF* (the default). Kept after power-off, shown at power-on while set. Holding ENV + LFO without turning MASTER only shows the cap |
 
 ---
 

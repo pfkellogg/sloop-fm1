@@ -928,6 +928,11 @@ static uint32_t units_split(void)
 }
 
 static int32_t master_cur = -1;                        /* the volume knob, ramped per sample (no zipper) */
+#include "volcap.c"                                    /* MAX VOL, the kid-safe volume cap (volcap.c) */
+static volatile uint16_t vol_cap_g = 4096u;             /* its gain, Q12 (4096: no cap; main.c sets it, 4096 while
+                                                         * a parent sets it, so MASTER is heard as it is) */
+static uint8_t vol_cap_pct = VCAP_OFF;                  /* the cap, 10..100 % of MASTER's travel (100: OFF); kept in the
+                                                         * settings' side record (ui.c side_fill / side_take) */
 /* ---- TEXTURE (SLOOP 2.6, GLO > TEXTURE): a looping bed under the mix, the glue of lo-fi and ambient tracks, without
  * taking a track. SRC: a generated noise (no memory, nothing to load) or a user sample slot looped (USR1..4, its first
  * zone at its own pitch; a looped zone from its loop, else whole), LEVEL, TONE (the DJ filter: left a low-pass, right a
@@ -1226,7 +1231,8 @@ static void mix_block(int32_t *out, uint32_t n)
     dust_process(mix_l, mix_r, n);
     punch_process(mix_l, mix_r, n);
     djf_process(mix_l, mix_r, n);
-    m1 = (int32_t)song.master_q12;
+    m1 = vcap_apply((int32_t)song.master_q12, vol_cap_g);   /* MAX VOL: the knob, the editor's LIVE level, anything
+                                                         * that sets the master, scaled here (4096: unchanged) */
     m0 = master_cur < 0 ? m1 : master_cur;
     master_cur = m1;
     if (n > CTL)

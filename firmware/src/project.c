@@ -764,7 +764,8 @@ typedef struct {
     uint32_t lights;                               /* SLOOP 2.3: the backlight (panel.c lights_word); appended,
                                                     * so 2.2 still reads its part (st_load cuts at its size) */
 } persist_t;
-_Static_assert(sizeof(side_rec_t) == 80u && sizeof(side_rec_t) <= ST_SIDE_MAX, "the side record: theme, favourites");
+_Static_assert(sizeof(side_rec_t) == 88u && sizeof(side_rec_t) <= ST_SIDE_MAX, "the side record: theme, favourites, MAX VOL");
+_Static_assert(__builtin_offsetof(side_rec_t, vcap) == 80u, "MAX VOL after the 2.7 side record (80 bytes), so 2.7+ reads its own part");
 static side_rec_t side_out;
 #define PERSIST_SIZE_V22 __builtin_offsetof(persist_t, lights)   /* the settings as 2.2 wrote them (no lights) */
 _Static_assert(sizeof(persist_t) == PERSIST_SIZE_V22 + 4u, "lights: the last word, no padding before it");
@@ -779,6 +780,7 @@ _Static_assert(__builtin_offsetof(persist_t, arrangement) == 48u && sizeof(arr_c
 #endif
 #if FELUCCA_FLASH
 static persist_t persist_saved;
+static uint8_t vcap_saved = VCAP_OFF;              /* MAX VOL as the flash has it (settings_save: written when it differs) */
 static void dsu_boot(void);
 #endif
 
@@ -831,6 +833,7 @@ UI_SMALL static void persist_boot(void)                    /* before settings_in
                 side_rec_t r;
                 if (st_side_load(OBJ_SETTINGS, &r, sizeof r) == 0)
                     side_take(&r);
+                vcap_saved = vol_cap_pct;
             }
         } else if (n == (int)(8u + sizeof(panel_t)) && p.magic == 0x50455231u) {   /* "PER1": palette, panel */
             const uint32_t *w = (const uint32_t *)&p;
@@ -963,6 +966,7 @@ UI_SMALL static int settings_write(const persist_t *p)
         return -1;
     dsu_dirty = 0;
     fav_dirty = 0;
+    vcap_saved = (uint8_t)side_out.vcap.pct;
     memcpy(midi_saved, mp, sizeof midi_saved);
     return 0;
 }
@@ -1012,7 +1016,8 @@ UI_SMALL static void settings_save(void)
     {
         uint8_t mp[MIDI_PART];
         midi_part_fill(mp);
-        if (!memcmp(&p, &persist_saved, sizeof p) && !memcmp(mp, midi_saved, sizeof mp) && !fav_dirty)
+        if (!memcmp(&p, &persist_saved, sizeof p) && !memcmp(mp, midi_saved, sizeof mp) && !fav_dirty &&
+            vol_cap_pct == vcap_saved)
             return;                                /* unchanged: no erase cycle */
     }
     if (settings_write(&p) == 0)

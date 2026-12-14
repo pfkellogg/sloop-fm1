@@ -893,6 +893,9 @@ typedef struct {
     uint32_t fmagic;
     uint16_t fav[FAV_N];
     uint32_t fcrc;
+    vcap_rec_t vcap;                                /* (SLOOP Big Screen) MAX VOL, after the 2.7 record: an older SLOOP
+                                                     * reads its 80 bytes and never these; its saves leave them erased
+                                                     * (0xFF), read as OFF (volcap.c vcap_take) */
 } side_rec_t;
 UI_SMALL static void side_fill(side_rec_t *r)                /* what the settings' side record holds now */
 {
@@ -902,6 +905,7 @@ UI_SMALL static void side_fill(side_rec_t *r)                /* what the setting
     r->fmagic = FAVS_MAGIC;
     memcpy(r->fav, fav, sizeof fav);
     r->fcrc = st_crc32(&r->fmagic, 4u + sizeof r->fav);
+    vcap_fill(&r->vcap, vol_cap_pct);
 }
 UI_SMALL static void side_take(side_rec_t *r)                /* a side record read back: what checks out (theme, favourites) */
 {
@@ -911,6 +915,8 @@ UI_SMALL static void side_take(side_rec_t *r)                /* a side record re
     }
     if (r->fmagic == FAVS_MAGIC && r->fcrc == st_crc32(&r->fmagic, 4u + sizeof r->fav))
         memcpy(fav, r->fav, sizeof fav);
+    vol_cap_pct = (uint8_t)vcap_take(&r->vcap);      /* (MAX VOL: OFF unless the record checks out) */
+    vol_cap_g = (uint16_t)vcap_gain(vol_cap_pct);
 }
 /* the PRESETS list: the favourites, then every factory sound by kind, then the user presets */
 UI_SMALL static uint32_t preset_pos(uint32_t *total)

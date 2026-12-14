@@ -252,6 +252,11 @@ UI_SMALL static void fm1_main(void)
     }
     fm1_delay_ms(900);                                  /* (the logo stays a moment) */
     lcd_fill(0, 0, 240, 240, C_BLACK);
+    if (vol_cap_pct < VCAP_OFF) {                       /* MAX VOL set: said at power-on, so a quiet FM-1 is no mystery */
+        char b[16];
+        vcap_text(b, vol_cap_pct);
+        ui_message(b);
+    }
 
     healthy_since = fm1_ms;
     for (;;) {
@@ -280,7 +285,8 @@ UI_SMALL static void fm1_main(void)
                     else
                         k10 = (ed_master - 1u) * 1023u / 126u;
                 }
-                song.master_q12 = (k10 * k10) >> 8;            /* 0 .. ~4096 */
+                song.master_q12 = (k10 * k10) >> 8;            /* 0 .. ~4096 (fx.c: MAX VOL scales it) */
+                vcap_service((uint32_t)(knob / 16));           /* ENV + LFO held: set MAX VOL with MASTER */
             }
         }
         {   /* OCT- + OCT+ held 5 s, stopped: enter UBOOT with RAM intact (debug / update); a countdown
