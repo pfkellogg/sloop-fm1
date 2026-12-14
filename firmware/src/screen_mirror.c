@@ -17,7 +17,10 @@
 #define SM_TIMEOUT 3000u
 
 /* (sm_ prefixed: a firmware built as one compilation unit, like ChoralRoot, may have its own "buffer", "length"...) */
-static uint8_t sm_buffer[SM_BUFFER];
+#ifndef SM_SECTION
+#define SM_SECTION /* a firmware short of RAM can place the buffer elsewhere (its .pool: Melodee's, as its first Big Screen) */
+#endif
+static uint8_t sm_buffer[SM_BUFFER] SM_SECTION;
 static unsigned sm_length, sm_sent, sm_live, sm_hello, sm_full;
 static uint32_t sm_heard;
 static unsigned sm_name_hello, sm_name_live, sm_name_due;

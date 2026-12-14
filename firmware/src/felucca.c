@@ -1,13 +1,28 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
 /* SLOOP (based on FELUCCA): one compilation unit (the HAL is header-only). Order matters. */
+/* FM-1 Big Screen (unofficial build, aikellogg.com): the screen over USB SysEx to FM-1 Big Screen */
 #include <stdint.h>
-#ifndef SLOOP_BIG_SCREEN
-#define SLOOP_BIG_SCREEN 1       /* the FM-1 Big Screen mirror: the screen over USB SysEx to FM-1 Mirror (sloop_mirror.c) */
+#ifndef FM1_BIG_SCREEN
+#define FM1_BIG_SCREEN 1
 #endif
-#if SLOOP_BIG_SCREEN
-#define SXQ 512u                 /* usb.c's SysEx ring: 64 keeps the screen to ~25 KB/s; 512 ~67 KB/s */
+#if FM1_BIG_SCREEN
+#ifndef SXQ
+#define SXQ 512u
 #endif
+#define FM1BS_MASTER 1
+#define FM1BS_GLOW(c) (fm1_led_dim[c])
+#include <stdint.h>
+#define FM1BS_HELD 1
+static volatile uint8_t fm1bs_held_raw[16];   /* the app's presses, per column (fm1bs_mirror.c) */
+#define FM1BS_PIC 1   /* the screen's brightness, by the picture (fm1bs_panel.c) */
+#define FM1BS_BUFFER 6144u
+#define FM1BS_NAME "SLOOP 2.8.5"
+static void fm1bs_service(void);   /* fm1bs_mirror.c */
+static void fm1bs_redraw(void);   /* the whole screen again: at the end of this file */
+static int32_t fm1bs_master = -1, fm1bs_master_pot = -1;   /* Big Knobs' MASTER (fm1bs_panel.c) */
+#endif
+#include <stdint.h>
 #include "fm1_time.h"
 #include "fm1_sys.h"
 #include "fm1_irq.h"
@@ -16,6 +31,23 @@
 #include "fm1_timer.h"
 #include "fm1_audio.h"
 #include "fm1_adc.h"
+#if FM1_BIG_SCREEN
+/* Big Knobs: MASTER set from the app (fm1bs_mirror.c) until the real knob moves */
+static int32_t fm1bs_adc_read(uint32_t ch)
+{
+    int32_t v = fm1_adc_read(ch);
+    if (ch != FM1_ADC_MASTER || fm1bs_master < 0 || v < 0)
+        return v;
+    if (fm1bs_master_pot < 0)
+        fm1bs_master_pot = v;
+    else if (v > fm1bs_master_pot + 24 || v < fm1bs_master_pot - 24) {
+        fm1bs_master = -1;
+        return v;
+    }
+    return fm1bs_master;
+}
+#define fm1_adc_read fm1bs_adc_read
+#endif
 #include "fm1_lcd_hw.h"
 #include "fm1_cpu1.h"      /* the second core (X0X): started in main.c, used by the render later */
 #include "felucca_tables.h"
@@ -33,9 +65,6 @@
 #include "fx.c"
 #ifndef FELUCCA_OTA
 #define FELUCCA_OTA 1            /* M-UPGRADE update entry; needs FELUCCA_FLASH */
-#endif
-#if SLOOP_BIG_SCREEN && !FELUCCA_OTA
-#error "SLOOP_BIG_SCREEN needs FELUCCA_OTA (usb.c's SysEx ring)"
 #endif
 #ifndef FELUCCA_OTA_DRYRUN
 #define FELUCCA_OTA_DRYRUN 0     /* 1 = stage, ask "success", then undo: no record, no reset */
@@ -206,10 +235,13 @@ static void ota_commit(const uint8_t *parm)
 #include "console.c"
 #endif
 #if FELUCCA_OTA
+#if FM1_BIG_SCREEN
+#include "fm1bs_mirror.c"           /* FM-1 Big Screen (MIT) */
+#endif
 #include "recovery.c"        /* early, polled USB updater; no synth or settings */
 #endif
 #include "splash.c"          /* SLOOP boot logo (build/gen/sloop_logo.h) */
-#if SLOOP_BIG_SCREEN
-#include "sloop_mirror.c"        /* the FM-1 Big Screen mirror (MIT; after usb.c, gfx.c and ui_draw.c, before main.c) */
-#endif
 #include "main.c"
+#if FM1_BIG_SCREEN
+static void fm1bs_redraw(void) { ui.force = 1; }   /* FM-1 Big Screen: a new viewer gets the whole screen */
+#endif

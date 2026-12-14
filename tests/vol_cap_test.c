@@ -214,6 +214,31 @@ int main(void)
     power_on();
     check(vol_cap_pct == VCAP_OFF, "OFF saved: OFF after a power-off");
 
+    {   /* from the Big Screen app (factory glue, fm1bs_panel.c): 07 presses ENV (id 4) and LFO (id 5) go through the key
+         * scan into fm1_in.buttons like real presses, and 06 sets MASTER in one jump (fm1_adc_read returns it), smoothed
+         * by main.c's IIR (knob += (a * 16 - knob) / 8) before vcap_service: the whole cap set with no hands on the FM-1 */
+        int32_t knob = 1023 * 16, a = 1023;
+        check(panel.btn[B_ENV] == 4u && panel.btn[B_LFO] == 5u, "the app's ids: ENV = 4, LFO = 5 (the default panel)");
+        fm1_in.buttons = (1u << 4) | (1u << 5);
+        for (k = 0; k < 2000u; k++) {
+            if (k == 400u) a = 300;                       /* an 06 at 1.6 s: MASTER 300 (29 %) */
+            knob += (a * 16 - knob) / 8;
+            vcap_service((uint32_t)(knob / 16));
+            fm1_ms += 4;
+        }
+        ok = vol_cap_g == 4096u && !strcmp(ui.msg, "MAX VOL 29%");
+        fm1_in.buttons = 0;
+        RUN(100, 300);
+        check(ok && vol_cap_pct == 29u && vol_cap_g == vcap_gain(29),
+              "from the app: 07 ENV + LFO down, then 06 MASTER 300: MAX VOL 29% shown, kept on 07 up");
+        fm1_in.buttons = (1u << 4) | (1u << 5);
+        RUN(1200, 300);
+        RUN(400, 1023);                                  /* an 06 of 1023: OFF */
+        fm1_in.buttons = 0;
+        RUN(100, 1023);
+        check(vol_cap_pct == VCAP_OFF, "from the app: 06 MASTER 1023 while held clears it (MAX VOL OFF)");
+    }
+
     /* ---- the sound */
     {
         int32_t k45 = (int32_t)peak_at((460u * 460u) >> 8, 4096u);
