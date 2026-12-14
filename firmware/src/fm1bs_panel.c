@@ -15,6 +15,10 @@
  * Screen brightness (FM1BS_PIC, or the older FM1BS_DIM, both ways): F0 7D 'F' 'S' 0B v F7 from the app sets it (v 1..16
  *   sixteenths of the light; 0 only asks), and the FM-1 answers F0 7D 'F' 'S' 0B level F7. A firmware without it
  *   never answers: the app offers none.
+ * Volume Clamping (FM1BS_VOLCLAMP: SLOOP Big Screen's kid-safe volume cap, volcap.c), both ways: F0 7D 'F' 'S' 0F v F7
+ *   from the app sets it (v 10..99 %; 0 or 100..127 OFF; 1..9 the lowest, 10), F0 7D 'F' 'S' 0F F7 only asks; the FM-1
+ *   answers F0 7D 'F' 'S' 0F v F7 (v 0 OFF, 10..99 clamping on), and says it again whenever it changes (the ENV + LFO
+ *   combination on the FM-1 too) while an app is listening. A firmware without it never answers: the app offers none.
  */
 #ifndef FM1BS_DIM
 #define FM1BS_DIM 0
@@ -203,6 +207,12 @@ static uint8_t fm1bs_up_due[16];                 /* app releases waiting for FM1
 #ifndef FM1BS_LISTENING
 #define FM1BS_LISTENING sm_on()
 #endif
+#ifdef FM1BS_VOLCLAMP
+/* FM1BS_VOLCLAMP_GET(): the cap now (0 OFF, 10..99); FM1BS_VOLCLAMP_SET(v): the app's v, in the main loop */
+static volatile uint8_t fm1bs_vc_set;            /* 0x80 | v: the app set it, to be taken in the main loop */
+static volatile uint8_t fm1bs_vc_answer;         /* 1: the app asked (or set): the answer is due */
+static uint8_t fm1bs_vc_said = 0xFFu;            /* the value last sent (0xFF: none yet) */
+#endif
 #ifndef FM1BS_MASTER
 #define FM1BS_MASTER 0
 #endif
@@ -249,6 +259,14 @@ static int fm1bs_panel_sysex(const uint8_t *m, unsigned n)
             fm1bs_bl = (uint8_t)(v > 16u ? 16u : v < 4u ? 4u : v);
 #endif
         fm1bs_bl_answer = 1;
+        return 1;
+    }
+#endif
+#ifdef FM1BS_VOLCLAMP
+    if (m[4] == 0x0Fu && ((n == 6u && m[5] == 0xF7u) || (n == 7u && m[6] == 0xF7u))) {
+        if (n == 7u)
+            fm1bs_vc_set = (uint8_t)(0x80u | (m[5] & 127u));   /* (the main loop takes it: the screen, the settings) */
+        fm1bs_vc_answer = 1;
         return 1;
     }
 #endif
@@ -380,6 +398,23 @@ static void fm1bs_panel_service(void)
         uint8_t m[9] = {0xF0, 0x7D, 'F', 'S', 0x0C, fm1bs_bt_mode, fm1bs_bt_on, fm1bs_bt_off, 0xF7};
         if (FM1BS_SEND(m, 9u) == 0)
             fm1bs_bt_answer = 0;
+    }
+#endif
+#ifdef FM1BS_VOLCLAMP
+    {   /* Volume Clamping: the app's setting taken; the answer, and the cap again whenever it changes */
+        uint32_t v = fm1bs_vc_set, now;
+        if (v) {
+            fm1bs_vc_set = 0;
+            FM1BS_VOLCLAMP_SET(v & 127u);
+        }
+        now = FM1BS_VOLCLAMP_GET();
+        if (fm1bs_vc_answer || (now != fm1bs_vc_said && (FM1BS_LISTENING))) {
+            uint8_t m[7] = {0xF0, 0x7D, 'F', 'S', 0x0F, (uint8_t)now, 0xF7};
+            if (FM1BS_SEND(m, 7u) == 0) {
+                fm1bs_vc_answer = 0;
+                fm1bs_vc_said = (uint8_t)now;
+            }
+        }
     }
 #endif
 #if FM1BS_DIM || FM1BS_PIC

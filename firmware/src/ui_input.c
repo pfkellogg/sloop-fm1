@@ -224,6 +224,10 @@ UI_SMALL static void ui_leds(void)
             ly_lock == LY_PLAY || ((fm1_ms / 300u) & 1u) != 0u || (fm1_in.buttons & ly_bit[ly_lock % LY_COUNT]) != 0u);   /* locked: blinks */
     led_put(nl, panel.btn[B_PLAY], play_led() || (song.playing && !song.rec && ft_on) ||
                                       (ci_on && ci_u % BEAT_U < BEAT_U / 4u));   /* (the count-in's beats) */
+    /* (SLOOP Big Screen) Volume Clamping on (volcap.c): PLAY's red LED glows, dim and steady, while PLAY is not lit.
+     * PLAY's LED at its matrix place is the red one (its green one, column 8 row PA5, SLOOP never lights: fm1-base
+     * plat_lights); a glow, not a light: lit or blinking PLAY still means playing / the count-in, as before */
+    led_put(dl, panel.btn[B_PLAY], vol_cap_pct < VCAP_OFF);
     led_put(nl, panel.btn[B_REC], song.rec != 0u || ft_on || (rec_wait && ((fm1_ms / 125u) & 1u)) ||
                                      (ui.hold_kind == 1u && ((fm1_ms / 60u) & 1u)));   /* blinks: armed; fast: clearing */
     if (ui.layer == LY_FX) {                       /* FX: OCT- / OCT+ lit while REV / ECHO THROW (2.6) */

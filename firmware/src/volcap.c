@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (c) 2026 Patrick F. Kellogg
  *
- * MAX VOL, the kid-safe volume cap. A parent holds ENV + LFO (1 s) and turns MASTER to the loudest the FM-1 may
+ * Volume Clamping (was MAX VOL), the kid-safe volume cap. A parent holds ENV + LFO (1 s) and turns MASTER to the loudest the FM-1 may
  * ever play; from then on MASTER's whole travel is scaled onto 0 .. that level (not clipped: the knob still works
  * all the way, only quieter). MASTER right up while setting = OFF (no cap, the default). Kept in the settings' side
  * record (ui.c side_rec_t, storage.c st_side): an older SLOOP never reads it; a record an older SLOOP wrote has
@@ -25,7 +25,7 @@ typedef struct {                         /* 8 bytes after the side record's favo
     uint32_t magic;
     uint8_t pct, inv, spare[2];          /* inv = ~pct: a check */
 } vcap_rec_t;
-_Static_assert(sizeof(vcap_rec_t) == 8u, "the MAX VOL record");
+_Static_assert(sizeof(vcap_rec_t) == 8u, "the Volume Clamping record");
 
 /* MASTER's reading (0..1023) as a cap while setting: 10..100, 97 and over = 100 (OFF) */
 static uint32_t vcap_pct_of_k10(uint32_t k10)
@@ -67,10 +67,10 @@ static uint32_t vcap_take(const vcap_rec_t *r)
     return r->pct;
 }
 
-/* "MAX VOL 45%" / "MAX VOL OFF" into b (at least 12 bytes) */
+/* "VOL CLAMP 45%" / "VOL CLAMP OFF" into b (at least 14 bytes) */
 static void vcap_text(char *b, uint32_t pct)
 {
-    static const char head[] = "MAX VOL ";
+    static const char head[] = "VOL CLAMP ";
     uint32_t i = 0;
     while (head[i])
         b[i] = head[i], i++;
@@ -83,5 +83,21 @@ static void vcap_text(char *b, uint32_t pct)
         b[i++] = '%';
     }
     b[i] = 0;
+}
+
+/* FM-1 Big Screen's Volume Clamping message (fm1bs_panel.c, FS 0F): the value v it sends (7 bits) as a cap: 10..99 as
+ * it is, 1..9 the lowest (10), 0 and 100..127 OFF */
+static uint32_t vcap_of_app(uint32_t v)
+{
+    v &= 127u;
+    if (v == 0u || v >= VCAP_OFF)
+        return VCAP_OFF;
+    return v < VCAP_MIN ? VCAP_MIN : v;
+}
+
+/* and the cap as the FM-1 reports it: 0 OFF, 10..99 clamping on */
+static uint32_t vcap_report(uint32_t pct)
+{
+    return pct < VCAP_MIN || pct >= VCAP_OFF ? 0u : pct;
 }
 #endif

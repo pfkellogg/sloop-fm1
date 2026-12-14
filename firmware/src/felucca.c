@@ -18,6 +18,9 @@ static volatile uint8_t fm1bs_held_raw[16];   /* the app's presses, per column (
 #define FM1BS_PIC 1   /* the screen's brightness, by the picture (fm1bs_panel.c) */
 #define FM1BS_BUFFER 6144u
 #define FM1BS_NAME "SLOOP 2.8.5"
+#define FM1BS_VOLCLAMP 1   /* Volume Clamping from the app, FS 0F (fm1bs_panel.c; volcap.c, volcap_ui.c) */
+#define FM1BS_VOLCLAMP_GET() vcap_report(vol_cap_pct)
+#define FM1BS_VOLCLAMP_SET(v) vcap_from_app(v)
 static void fm1bs_service(void);   /* fm1bs_mirror.c */
 static void fm1bs_redraw(void);   /* the whole screen again: at the end of this file */
 static int32_t fm1bs_master = -1, fm1bs_master_pot = -1;   /* Big Knobs' MASTER (fm1bs_panel.c) */
@@ -107,7 +110,7 @@ static int32_t fm1bs_adc_read(uint32_t ch)
 #include "ui_layers.c"       /* hold a function button: what the keys and knobs do (TE style) */
 #include "ui_menu.c"
 #include "ui_input.c"
-#include "volcap_ui.c"        /* MAX VOL, the kid-safe volume cap: ENV + LFO held, MASTER turned */
+#include "volcap_ui.c"        /* Volume Clamping, the kid-safe volume cap: ENV + LFO held, MASTER turned; FS 0F from the app */
 #ifndef FELUCCA_FLASH
 #define FELUCCA_FLASH 1          /* flash driver + storage.c */
 #endif

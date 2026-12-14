@@ -252,7 +252,7 @@ UI_SMALL static void fm1_main(void)
     }
     fm1_delay_ms(900);                                  /* (the logo stays a moment) */
     lcd_fill(0, 0, 240, 240, C_BLACK);
-    if (vol_cap_pct < VCAP_OFF) {                       /* MAX VOL set: said at power-on, so a quiet FM-1 is no mystery */
+    if (vol_cap_pct < VCAP_OFF) {                       /* Volume Clamping on: said at power-on, so a quiet FM-1 is no mystery */
         char b[16];
         vcap_text(b, vol_cap_pct);
         ui_message(b);
