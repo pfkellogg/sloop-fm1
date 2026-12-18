@@ -18,12 +18,17 @@ static volatile uint8_t fm1bs_held_raw[16];   /* the app's presses, per column (
 #define FM1BS_PIC 1   /* the screen's brightness, by the picture (fm1bs_panel.c) */
 #define FM1BS_BUFFER 6144u
 #define FM1BS_NAME "SLOOP 2.8.5"
+#define FM1BS_KNOB_LABEL(c) ui.big_l[c]     /* the v2 panel: what KNOB 1..4 do now (ui_draw.c draw_column) */
+#define FM1BS_KNOB_VALUE(c) ui.big_v[c]
+#define FM1BS_KNOB_UNIT(c) ui.big_u[c]
+#define FM1BS_MASTER_RAW fm1bs_master_raw
 #define FM1BS_VOLCLAMP 1   /* Volume Clamping from the app, FS 0F (fm1bs_panel.c; volcap.c, volcap_ui.c) */
 #define FM1BS_VOLCLAMP_GET() vcap_report(vol_cap_pct)
 #define FM1BS_VOLCLAMP_SET(v) vcap_from_app(v)
 static void fm1bs_service(void);   /* fm1bs_mirror.c */
 static void fm1bs_redraw(void);   /* the whole screen again: at the end of this file */
 static int32_t fm1bs_master = -1, fm1bs_master_pot = -1;   /* Big Knobs' MASTER (fm1bs_panel.c) */
+static int32_t fm1bs_master_raw = -1;   /* where the real MASTER knob is (0..1023): the v2 panel tells the app */
 #endif
 #include <stdint.h>
 #include "fm1_time.h"
@@ -39,6 +44,8 @@ static int32_t fm1bs_master = -1, fm1bs_master_pot = -1;   /* Big Knobs' MASTER 
 static int32_t fm1bs_adc_read(uint32_t ch)
 {
     int32_t v = fm1_adc_read(ch);
+    if (ch == FM1_ADC_MASTER && v >= 0)
+        fm1bs_master_raw = v;
     if (ch != FM1_ADC_MASTER || fm1bs_master < 0 || v < 0)
         return v;
     if (fm1bs_master_pot < 0)

@@ -377,11 +377,99 @@ static void fm1bs_lights(void)
 }
 
 
+/* ---- the v2 panel, to a viewer that has one (a DAW device too): the real knobs' turns (09 e n), the real MASTER
+ * (0A lo hi, 0..1023), and what KNOB 1..4 do now (08 knob <len> label <len> value) */
+static void fm1bs_text(uint8_t *m, uint32_t *k, const char *a, const char *b)
+{
+    uint32_t i, at = (*k)++, n = 0;
+    for (i = 0; a && a[i] && n < 12u; i++, n++)
+        m[(*k)++] = (uint8_t)(a[i] < 32 || a[i] > 126 ? ' ' : a[i]);
+    for (i = 0; b && b[i] && n < 12u; i++, n++)
+        m[(*k)++] = (uint8_t)(b[i] < 32 || b[i] > 126 ? ' ' : b[i]);
+    m[at] = (uint8_t)n;
+}
+static void fm1bs_panel_out(void)
+{
+#ifdef FM1BS_PANEL_V2
+    static int16_t owed[8];
+    static int32_t master_sent = -100;
+    static uint32_t master_at, label_at, was_on;
+    static uint32_t label_hash[4];
+    uint32_t e, c;
+    if (!FM1BS_PANEL_V2) {
+        uint32_t k = fm1__lock();
+        for (e = 0; e < FM1_NENC; e++)
+            fm1_in.enc_phys[e] = 0;
+        fm1__unlock(k);
+        was_on = 0;
+        return;
+    }
+    if (!was_on) {                               /* a viewer just came: everything again */
+        was_on = 1;
+        master_sent = -100;
+        for (c = 0; c < 4u; c++)
+            label_hash[c] = 0;
+    }
+    for (e = 0; e < FM1_NENC && e < 8u; e++) {   /* turned by hand: how many clicks */
+        uint32_t k = fm1__lock();
+        owed[e] = (int16_t)(owed[e] + fm1_in.enc_phys[e]);
+        fm1_in.enc_phys[e] = 0;
+        fm1__unlock(k);
+        while (owed[e]) {
+            int32_t n = owed[e] > 63 ? 63 : owed[e] < -63 ? -63 : owed[e];
+            uint8_t m[8] = {0xF0, 0x7D, 'B', 'S', 9, (uint8_t)e, (uint8_t)(n & 127), 0xF7};
+            if (FM1BS_SEND(m, 8) != 0)
+                break;
+            owed[e] = (int16_t)(owed[e] - n);
+        }
+    }
+#ifdef FM1BS_MASTER_RAW
+    {
+        int32_t v = FM1BS_MASTER_RAW;
+        if (v >= 0 && (v > master_sent + 8 || v < master_sent - 8 || (v != master_sent && fm1_ms - master_at > 300u))
+            && fm1_ms - master_at >= 30u) {
+            uint8_t m[8] = {0xF0, 0x7D, 'B', 'S', 0x0A, (uint8_t)(v & 127), (uint8_t)(v >> 7 & 127), 0xF7};
+            if (FM1BS_SEND(m, 8) == 0) {
+                master_sent = v;
+                master_at = fm1_ms;
+            }
+        }
+    }
+#endif
+#ifdef FM1BS_KNOB_LABEL
+    if (fm1_ms - label_at >= 2000u) {            /* every 2 s all four again (a DAW device opened late) */
+        label_at = fm1_ms;
+        for (c = 0; c < 4u; c++)
+            label_hash[c] = 0;
+    }
+    for (c = 0; c < 4u; c++) {
+        uint8_t m[40];
+        uint32_t k = 6, h = 2166136261u, i;
+        const char *l = FM1BS_KNOB_LABEL(c), *v = FM1BS_KNOB_VALUE(c), *u = FM1BS_KNOB_UNIT(c);
+        for (i = 0; l[i]; i++) h = (h ^ (uint8_t)l[i]) * 16777619u;
+        for (i = 0; v[i]; i++) h = (h ^ (uint8_t)v[i]) * 16777619u;
+        for (i = 0; u[i]; i++) h = (h ^ (uint8_t)u[i]) * 16777619u;
+        h |= 1u;
+        if (h == label_hash[c])
+            continue;
+        m[0] = 0xF0; m[1] = 0x7D; m[2] = 'B'; m[3] = 'S'; m[4] = 8; m[5] = (uint8_t)(2u + c);   /* KNOB 1..4 = 2..5 */
+        fm1bs_text(m, &k, l, 0);
+        fm1bs_text(m, &k, v, u);
+        m[k++] = 0xF7;
+        if (FM1BS_SEND(m, k) != 0)
+            break;
+        label_hash[c] = h;
+    }
+#endif
+#endif
+}
+
 /* every main-loop pass: the knobs' clicks in, the lights out, the presses let go when the app has gone */
 static void fm1bs_panel_service(void)
 {
     fm1bs_knobs();
     fm1bs_lights();
+    fm1bs_panel_out();
 #if FM1BS_PIC && FM1BS_FX
     if (fm1bs_fx && fm1_ms - fm1bs_fx_at >= 125u) {   /* the sky moves: about 8 frames a second */
         fm1bs_fx_at = fm1_ms;

@@ -26,7 +26,7 @@
 #define FM1BS_BUFFER 6144u
 #endif
 #define SM_BUFFER FM1BS_BUFFER
-#define SM_CAPS 3u                               /* the v2 panel: takes presses (04 06 07), sends lights (05) */
+#define SM_CAPS 15u                              /* the v2 panel: presses in (04 06 07), lights (05), knob names (08), the real knobs (09 0A) */
 #include "screen_mirror.c"
 
 static uint16_t fm1bs_row[240];                 /* one row, back in RGB565 order (the LCD's buffers are byte-swapped) */
