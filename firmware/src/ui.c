@@ -93,6 +93,15 @@ static struct {
     uint32_t graph_sig, head_sig, foot_sig, frame;
     uint8_t graph_top;           /* the graph strip's top G_OY rows hold something */
 } ui;
+static char kn_l[4][8], kn_v[4][16];   /* what KNOB 1..4 are and show now, wherever drawn (FM-1 Big Screen's v2 panel) */
+UI_SMALL static void kn_set(uint32_t c, const char *l, const char *v, const char *u)
+{
+    if (c >= 4u) return;
+    str_cpy(kn_l[c], l, 8);
+    str_cpy(kn_v[c], v, 10);
+    if (u && u[0] && str_len(kn_v[c]) + str_len(u) < 15u) str_cpy(kn_v[c] + str_len(kn_v[c]), u, 6);
+}
+
 
 UI_SMALL static const page_t *cur_page(void) { return &PAGES[ui.page]; }
 static int32_t accel(uint32_t role, int32_t s, int32_t range);   /* ui_input.c */
