@@ -26,6 +26,7 @@
 #define FM1BS_BUFFER 6144u
 #endif
 #define SM_BUFFER FM1BS_BUFFER
+#define SM_CAPS 3u                               /* the v2 panel: takes presses (04 06 07), sends lights (05) */
 #include "screen_mirror.c"
 
 static uint16_t fm1bs_row[240];                 /* one row, back in RGB565 order (the LCD's buffers are byte-swapped) */
@@ -76,10 +77,13 @@ static void fm1bs_lcd(uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint
 
 #define FM1BS_SEND fm1bs_wire_send
 #define FM1BS_LISTENING sm_name_live
+#define FM1BS_PANEL_ID (sm_v2_panel() ? 'B' : 'F')   /* the lights as the viewer asked: the v2 panel's, or version 1's */
 #include "fm1bs_panel.c"                         /* Big Knobs, Key Lights, the remote presses */
 
 int fm1bs_sysex(const uint8_t *m, unsigned n)
 {
+    if (m[2] == 'B' && n > 4u && m[4] != 4u && m[4] != 6u && m[4] != 7u)
+        return sm_sysex(m, n);                   /* version 2: the hello (and nothing else of the panel's) */
     if (fm1bs_panel_sysex(m, n))
         return 1;
     return sm_sysex(m, n);
