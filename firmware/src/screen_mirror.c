@@ -37,6 +37,7 @@ static unsigned sm_name_hello, sm_name_live, sm_name_due;
 static uint32_t sm_name_heard;
 static char sm_name_last[48];
 static unsigned sm_v2, sm_info_due, sm_dirty, sm_panel;   /* version 2 viewer; INFO owed; drawn, no SYNC yet; panel */
+static uint32_t sm_now, sm_panel_at;                     /* the last poll; the last hello from a viewer with a panel */
 
 int sm_sysex(const uint8_t *m, unsigned n)
 {
@@ -45,7 +46,7 @@ int sm_sysex(const uint8_t *m, unsigned n)
         if (!sm_v2) flags |= 1;                       /* (new to version 2: all of the screen) */
         sm_v2 = 1;
         sm_info_due = 1;
-        sm_panel = (flags & 2u) != 0;
+        if (flags & 2u) sm_panel = 1;                 /* (stamped in sm_poll; another viewer's hello doesn't clear it) */
         sm_name_hello = 1;
         sm_hello = 1u + (flags & 1u);
         return 1;
@@ -59,7 +60,7 @@ int sm_sysex(const uint8_t *m, unsigned n)
 }
 
 int sm_on(void) { return sm_live || sm_hello; }
-int sm_v2_panel(void) { return sm_live && sm_v2 && sm_panel; }   /* the panel's messages go as 'B' 'S' */
+int sm_v2_panel(void) { return sm_live && sm_v2 && sm_now - sm_panel_at < SM_TIMEOUT; }   /* a viewer with a panel is looking */
 
 int sm_take_full_request(void)
 {
@@ -158,6 +159,11 @@ int sm_rows(const uint16_t *px, unsigned left, unsigned top, unsigned width, uns
 
 void sm_poll(uint32_t now, sm_send_fn send)
 {
+    sm_now = now;
+    if (sm_panel) {
+        sm_panel = 0;
+        sm_panel_at = now;
+    }
     if (sm_hello) {
         sm_heard = now;
         if (!sm_live || sm_hello > 1) sm_full = 1;
@@ -165,7 +171,7 @@ void sm_poll(uint32_t now, sm_send_fn send)
         sm_live = 1;
     }
     if (now - sm_heard >= SM_TIMEOUT) sm_live = 0;
-    if (!sm_live) sm_v2 = sm_panel = sm_dirty = sm_info_due = 0;   /* nobody looking: the next hello decides */
+    if (!sm_live) sm_v2 = sm_dirty = sm_info_due = 0;   /* nobody looking: the next hello decides */
     if (sm_live && sm_v2 && sm_info_due) {           /* each version 2 hello gets INFO (before any RECT) */
         uint8_t m[13] = {0xf0, 0x7d, 'B', 'S', 1, 2, 240u & 127u, 240u >> 7, 240u & 127u, 240u >> 7, 0, SM_CAPS, 0xf7};
         int r = send(m, 13);

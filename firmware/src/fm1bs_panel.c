@@ -220,9 +220,6 @@ static uint8_t fm1bs_vc_said = 0xFFu;            /* the value last sent (0xFF: n
 /* ---- Big Knobs: clicks from the app, added to the encoders' own count in the main loop (as the scan would) */
 static volatile int8_t fm1bs_turns[8];
 /* 1 when it was a Big Knobs / remote press message (taken); 0 for anything else */
-#ifndef FM1BS_PANEL_ID
-#define FM1BS_PANEL_ID 'F'                       /* the lights as version 1's, or (fm1bs_mirror.c) the v2 panel's */
-#endif
 static int fm1bs_panel_sysex(const uint8_t *m, unsigned n)
 {
 #ifdef FM1BS_DIM_TEST
@@ -353,7 +350,7 @@ static void fm1bs_lights(void)
         }
     if (keys == last_k && btns == last_b && gk == last_gk && gb == last_gb && fm1_ms - sent_at < 1000u)
         return;
-    m[0] = 0xF0; m[1] = 0x7D; m[2] = FM1BS_PANEL_ID; m[3] = 'S'; m[4] = 5;
+    m[0] = 0xF0; m[1] = 0x7D; m[2] = 'F'; m[3] = 'S'; m[4] = 5;
     m[5] = keys & 127u; m[6] = keys >> 7 & 127u; m[7] = keys >> 14 & 127u; m[8] = keys >> 21 & 127u;
     m[9] = btns & 127u; m[10] = btns >> 7 & 127u; m[11] = 0xF7;
 #ifdef FM1BS_GLOW
@@ -361,7 +358,15 @@ static void fm1bs_lights(void)
     m[15] = gb & 127u; m[16] = gb >> 7 & 127u; m[17] = 0xF7;
     n = 18u;
 #endif
-    if (FM1BS_SEND(m, n) == 0) {
+#ifdef FM1BS_PANEL_V2
+    if (FM1BS_PANEL_V2) {                        /* a viewer with the v2 panel: its lights too ('B' 'S' 05) */
+        m[2] = 'B';
+        if (FM1BS_SEND(m, n) != 0)
+            return;
+        m[2] = 'F';
+    }
+#endif
+    if (FM1BS_SEND(m, n) == 0) {                 /* version 1's lights, for every viewer */
         last_k = keys;
         last_b = btns;
         last_gk = gk;
