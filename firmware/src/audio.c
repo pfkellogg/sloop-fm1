@@ -66,6 +66,13 @@ void fm1_alnk0_irq(void)                       /* via isr_alnk0 (hal/fm1_isr.S) 
 #if FELUCCA_UAC
         uac_render_start();
         usb_full_now = (uint8_t)(usb_full && uac.feed);  /* menu USB AUDIO = FULL, while the computer records */
+#if FM1_BIG_SCREEN && defined(FM1BS_MASTER) && FM1BS_MASTER
+        if (fm1bs_master >= 0 && uac.feed)                /* MASTER set from the app (Big Knobs, "FM-1's own sound",
+                                                          * Mute FM-1): it turns the FM-1's own speaker and headphones
+                                                          * down, never the computer's sound, as if USB AUDIO were FULL,
+                                                          * until the real knob is turned */
+            usb_full_now = 1;
+#endif
 #endif
         for (b = 0; b < HALF_FRAMES; b += CTL)
             audio_block(o + 2u * b, CTL);
