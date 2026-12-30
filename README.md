@@ -15,6 +15,13 @@ Everyone who made it possible: <a href="CREDITS.md">CREDITS.md</a>.</p>
 <a href="../../issues">Report a bug</a>
 </p>
 
+> **This branch (`smk37-big-screen`)** is SLOOP Pro 2.8.5 plus Patrick Kellogg's Big Screen: the keyboard's screen shows large
+> in [FM-1 Big Screen](https://github.com/pfkellogg/fm1-big-screen) (Mac, Windows, Linux 1.4.31 or newer, Android 1.7.18 or
+> newer), and its knobs and buttons work from there. It is a test build: checked in an emulator, **not on a real SMK-37 yet**.
+> Not for the FM-1. Back up first, and use it at your own risk: [install and report](https://aikellogg.com/#/smk37). Prefer
+> SHRUB? Steve Duda's [SHRUB](https://shrub.audio) for the SMK-37 already sends its screen, with nothing of ours to flash.
+> Please don't ask the SLOOP authors about this version.
+
 ---
 
 SLOOP turns the keyboard into a four-track groovebox you play live: **three synths and a drum machine**, twelve
