@@ -1,6 +1,45 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
 /* SLOOP (based on FELUCCA): one compilation unit (the HAL is header-only). Order matters. */
+/* FM-1 Big Screen (unofficial build, aikellogg.com): the screen over USB SysEx to FM-1 Big Screen */
+#include <stdint.h>
+#include "fm1_cc.h"              /* BOARD_SMK37 */
+#ifndef FM1_BIG_SCREEN
+#define FM1_BIG_SCREEN 1
+#endif
+#if FM1_BIG_SCREEN
+#ifndef SXQ
+#define SXQ 512u
+#endif
+#define FM1BS_MASTER 1
+#if !BOARD_SMK37                 /* (the SMK-37: no dim lights, its own scan: fm1bs_smk.h) */
+#define FM1BS_GLOW(c) (fm1_led_dim[c])
+#include <stdint.h>
+#define FM1BS_HELD 1
+static volatile uint8_t fm1bs_held_raw[16];   /* the app's presses, per column (fm1bs_mirror.c) */
+#else
+#define FM1BS_SMK 1
+static volatile uint32_t fm1bs_held_btn, fm1bs_held_key;   /* the app's presses: matrix buttons, note keys F3 .. G5 */
+#endif
+#define FM1BS_PIC 1   /* the screen's brightness, by the picture (fm1bs_panel.c) */
+#define FM1BS_BUFFER 6144u
+#if BOARD_SMK37
+#define FM1BS_NAME "SLOOP PRO 2.8.5"
+#else
+#define FM1BS_NAME "SLOOP 2.8.5"
+#endif
+#define FM1BS_KNOB_LABEL(c) kn_l[c]     /* the v2 panel: what KNOB 1..4 do now (ui.c kn_set, from every knob row drawn) */
+#define FM1BS_KNOB_VALUE(c) kn_v[c]
+#define FM1BS_KNOB_UNIT(c) ""
+#define FM1BS_MASTER_RAW fm1bs_master_raw
+#define FM1BS_VOLCLAMP 1   /* Volume Clamping from the app, FS 0F (fm1bs_panel.c; volcap.c, volcap_ui.c) */
+#define FM1BS_VOLCLAMP_GET() vcap_report(vol_cap_pct)
+#define FM1BS_VOLCLAMP_SET(v) vcap_from_app(v)
+static void fm1bs_service(void);   /* fm1bs_mirror.c */
+static void fm1bs_redraw(void);   /* the whole screen again: at the end of this file */
+static int32_t fm1bs_master = -1, fm1bs_master_pot = -1;   /* Big Knobs' MASTER (fm1bs_panel.c) */
+static int32_t fm1bs_master_raw = -1;   /* where the real MASTER knob is (0..1023): the v2 panel tells the app */
+#endif
 #include <stdint.h>
 #include "fm1_time.h"
 #include "fm1_sys.h"
@@ -16,6 +55,30 @@
 #if !BOARD_SMK37
 #include "fm1_adc.h"
 #endif
+#if FM1_BIG_SCREEN
+#if BOARD_SMK37
+#define FM1BS_POT_MOVED 24       /* (MASTER is an endless knob there, 24 a click: one click takes over) */
+#else
+#define FM1BS_POT_MOVED 25
+#endif
+/* Big Knobs: MASTER set from the app (fm1bs_mirror.c) until the real knob moves */
+static int32_t fm1bs_adc_read(uint32_t ch)
+{
+    int32_t v = fm1_adc_read(ch);
+    if (ch == FM1_ADC_MASTER && v >= 0)
+        fm1bs_master_raw = v;
+    if (ch != FM1_ADC_MASTER || fm1bs_master < 0 || v < 0)
+        return v;
+    if (fm1bs_master_pot < 0)
+        fm1bs_master_pot = v;
+    else if (v >= fm1bs_master_pot + FM1BS_POT_MOVED || v <= fm1bs_master_pot - FM1BS_POT_MOVED) {
+        fm1bs_master = -1;
+        return v;
+    }
+    return fm1bs_master;
+}
+#define fm1_adc_read fm1bs_adc_read
+#endif
 #include "fm1_lcd_hw.h"
 #include "fm1_cpu1.h"      /* the second core (X0X): started in main.c, used by the render later */
 #include "felucca_tables.h"
@@ -25,7 +88,7 @@
 #define BRAND_RESCUE "SLOOP PRO USB RESCUE"
 #define BRAND_URL "GITHUB.COM/ISOD89/SLOOP-PRO"
 #ifndef FELUCCA_VERSION
-#define FELUCCA_VERSION "SLOOP PRO 2.8.4"   /* ui.c's, with the product's name (the editor reads the digits) */
+#define FELUCCA_VERSION "SLOOP PRO 2.8.5"   /* ui.c's, with the product's name (the editor reads the digits) */
 #endif
 #else
 #define BRAND_NAME "SLOOP"
@@ -128,6 +191,7 @@
 #include "ui_fbank.c"         /* SMK-37 Pro: the FADER BANK screen */
 #include "ui_daw.c"           /* SMK-37: DAW mode: its input, screens, lights and map editor */
 #endif
+#include "volcap_ui.c"        /* Volume Clamping, the kid-safe volume cap: ENV + LFO held, MASTER turned; FS 0F from the app */
 #ifndef FELUCCA_FLASH
 #define FELUCCA_FLASH 1          /* flash driver + storage.c */
 #endif
@@ -277,7 +341,13 @@ static void ota_commit(const uint8_t *parm)
 #include "console.c"
 #endif
 #if FELUCCA_OTA
+#if FM1_BIG_SCREEN
+#include "fm1bs_mirror.c"           /* FM-1 Big Screen (MIT) */
+#endif
 #include "recovery.c"        /* early, polled USB updater; no synth or settings */
 #endif
 #include "splash.c"          /* SLOOP boot logo (build/gen/sloop_logo.h) */
 #include "main.c"
+#if FM1_BIG_SCREEN
+static void fm1bs_redraw(void) { ui.force = 1; }   /* FM-1 Big Screen: a new viewer gets the whole screen */
+#endif

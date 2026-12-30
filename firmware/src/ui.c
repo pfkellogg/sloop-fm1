@@ -3,7 +3,7 @@
 /* Felucca user interface. Four columns map to KNOB 1..4. Rendering is lazy:
  * every element remembers what it last drew and is redrawn only on change. */
 #ifndef FELUCCA_VERSION
-#define FELUCCA_VERSION "SLOOP 2.8.4"  /* the beat machine firmware for the FM-1 (based on Felucca) */
+#define FELUCCA_VERSION "SLOOP 2.8.5"  /* the beat machine firmware for the FM-1 (based on Felucca) */
 #endif
 static void project_save(uint32_t slot);
 static void arrangement_save(void);
@@ -93,6 +93,15 @@ static struct {
     uint32_t graph_sig, head_sig, foot_sig, frame;
     uint8_t graph_top;           /* the graph strip's top G_OY rows hold something */
 } ui;
+static char kn_l[4][8], kn_v[4][16];   /* what KNOB 1..4 are and show now, wherever drawn (FM-1 Big Screen's v2 panel) */
+UI_SMALL static void kn_set(uint32_t c, const char *l, const char *v, const char *u)
+{
+    if (c >= 4u) return;
+    str_cpy(kn_l[c], l, 8);
+    str_cpy(kn_v[c], v, 10);
+    if (u && u[0] && str_len(kn_v[c]) + str_len(u) < 15u) str_cpy(kn_v[c] + str_len(kn_v[c]), u, 6);
+}
+
 
 UI_SMALL static const page_t *cur_page(void) { return &PAGES[ui.page]; }
 static int32_t accel(uint32_t role, int32_t s, int32_t range);   /* ui_input.c */
@@ -893,6 +902,9 @@ typedef struct {
     uint32_t fmagic;
     uint16_t fav[FAV_N];
     uint32_t fcrc;
+    vcap_rec_t vcap;                                /* (SLOOP Big Screen) MAX VOL, after the 2.7 record: an older SLOOP
+                                                     * reads its 80 bytes and never these; its saves leave them erased
+                                                     * (0xFF), read as OFF (volcap.c vcap_take) */
 } side_rec_t;
 UI_SMALL static void side_fill(side_rec_t *r)                /* what the settings' side record holds now */
 {
@@ -902,6 +914,7 @@ UI_SMALL static void side_fill(side_rec_t *r)                /* what the setting
     r->fmagic = FAVS_MAGIC;
     memcpy(r->fav, fav, sizeof fav);
     r->fcrc = st_crc32(&r->fmagic, 4u + sizeof r->fav);
+    vcap_fill(&r->vcap, vol_cap_pct);
 }
 UI_SMALL static void side_take(side_rec_t *r)                /* a side record read back: what checks out (theme, favourites) */
 {
@@ -911,6 +924,8 @@ UI_SMALL static void side_take(side_rec_t *r)                /* a side record re
     }
     if (r->fmagic == FAVS_MAGIC && r->fcrc == st_crc32(&r->fmagic, 4u + sizeof r->fav))
         memcpy(fav, r->fav, sizeof fav);
+    vol_cap_pct = (uint8_t)vcap_take(&r->vcap);      /* (MAX VOL: OFF unless the record checks out) */
+    vol_cap_g = (uint16_t)vcap_gain(vol_cap_pct);
 }
 /* the PRESETS list: the favourites, then every factory sound by kind, then the user presets */
 UI_SMALL static uint32_t preset_pos(uint32_t *total)

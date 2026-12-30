@@ -95,6 +95,7 @@ static volatile struct {
     uint16_t enc_still[FM1_NENC]; /* frames since the last state change */
     int8_t enc_sub[FM1_NENC];    /* net transitions since the last rest state */
     int16_t enc_steps[FM1_NENC]; /* + = clockwise */
+    int16_t enc_phys[FM1_NENC];  /* the same, turned by hand only (FM-1 Big Screen tells the app; remote turns aren't) */
     uint32_t frames;
 } fm1_in;
 /* SLOOP 2.7: buttons held over MIDI (GLO > MIDI 3 > REMOTE: src/ui_input.c remote_poll), bit i = button i: read as
@@ -216,7 +217,11 @@ static void fm1__key(uint32_t id, uint32_t closed)
 
 static void fm1__keys(uint32_t p)                  /* the keys of column p, just read */
 {
-    uint32_t r, raw = fm1_in.raw[p];
+    uint32_t r, raw = fm1_in.raw[p]
+#ifdef FM1BS_HELD
+        | fm1bs_held_raw[p]   /* FM-1 Big Screen: the app's presses (fm1bs_mirror.c) */
+#endif
+        ;
     for (r = 1; r < 5u; r++)
         if (FM1_KEYMAP[r][p] >= 0)
             fm1__key((uint32_t)FM1_KEYMAP[r][p], (raw >> r) & 1u);
@@ -283,6 +288,7 @@ static void fm1__frame(void)
             int32_t n = *sub < 0 ? -*sub : *sub;   /* or two forgiven (one click = 4 transitions) */
             n = n >= 2 ? (n + 2) / 4 : 0;
             fm1_in.enc_steps[e] = (int16_t)(fm1_in.enc_steps[e] + (*sub < 0 ? -n : n));
+            fm1_in.enc_phys[e] = (int16_t)(fm1_in.enc_phys[e] + (*sub < 0 ? -n : n));
             *sub = 0;
         }
     }

@@ -327,6 +327,11 @@ UI_SMALL static void fm1_main(void)
     }
     fm1_delay_ms(900);                                  /* (the logo stays a moment) */
     lcd_fill(0, 0, 240, 240, C_BLACK);
+    if (vol_cap_pct < VCAP_OFF) {                       /* Volume Clamping on: said at power-on, so a quiet FM-1 is no mystery */
+        char b[16];
+        vcap_text(b, vol_cap_pct);
+        ui_message(b);
+    }
 
     healthy_since = fm1_ms;
     for (;;) {
@@ -374,8 +379,9 @@ UI_SMALL static void fm1_main(void)
                 }
                 song.master_q12 = smk_master_q12(k10, lim_classic);   /* (HOME menu > AUDIO > LIMITER: its knob law, fx.c) */
 #else
-                song.master_q12 = (k10 * k10) >> 8;            /* 0 .. ~4096 */
+                song.master_q12 = (k10 * k10) >> 8;            /* 0 .. ~4096 (fx.c: MAX VOL scales it) */
 #endif
+                vcap_service((uint32_t)(knob / 16));           /* ENV + LFO held: set MAX VOL with MASTER */
             }
         }
         {   /* OCT- + OCT+ held 5 s, stopped: enter UBOOT with RAM intact (debug / update); a countdown
@@ -411,6 +417,9 @@ UI_SMALL static void fm1_main(void)
 #if FELUCCA_OTA
         ed_service();                                   /* web editor SysEx */
         ota_service();                                  /* M-UPGRADE handshake */
+#if FM1_BIG_SCREEN
+        fm1bs_service();                        /* FM-1 Big Screen (fm1bs_mirror.c) */
+#endif
         if (usb.ota_req) {                              /* M-UPGRADE upgrade command */
             usb.ota_req = 0;
             panic_req = (1u << NTRK) - 1u;               /* every track (bit per track) */

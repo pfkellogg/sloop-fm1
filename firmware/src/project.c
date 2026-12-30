@@ -457,6 +457,12 @@ static void drum_tw_get(const project_t *p)
     }
 }
 
+#define PROJ_USER 0x80u                         /* (keep-user-sound-names) a track's preset byte | this = user slot */
+#ifdef PROJ_HOST
+#define PROJ_UP_USED(u) 1
+#else
+#define PROJ_UP_USED(u) up_used(u)
+#endif
 UI_SMALL static void proj_capture(project_t *p)        /* what is playing now, as a project */
 {
     uint32_t i;
@@ -473,7 +479,9 @@ UI_SMALL static void proj_capture(project_t *p)        /* what is playing now, a
         for (k = 0; k < P_COUNT; k++)
             pt_set(&p->t[i], k, trk[i].p[k]);
         p->t[i].engine = trk[i].eng_req;
-        p->t[i].preset = trk[i].preset;
+        p->t[i].preset = trk[i].user && trk[i].user <= UP_SLOTS && i < NPART ?
+                             (uint8_t)(PROJ_USER | (trk[i].user - 1u)) : trk[i].preset;   /* (keep-user-sound-names:
+                             * a user preset's slot, so its name comes back; an older SLOOP reads it as a preset) */
         memcpy(p->t[i].step, trk[i].step, sizeof trk[i].step);
         for (k = 0; k < NSTEP; k++)
             pt_set_mf(&p->t[i], k, trk[i].micro[k], (uint32_t)trk[i].fill[k / 4u] >> (2u * (k % 4u)));
@@ -514,6 +522,12 @@ static void proj_apply(const project_t *p, int all)
             t->p[P_AHOLD] = 0;                          /* (2.7) saved before 2.7: HOLD with the arp OFF did nothing then; it
                                                          * is KBD HOLD now, so it starts OFF (no note held by surprise) */
         t->preset = (uint8_t)(ENGINES[e]->npresets ? (s->preset == 0xFFu ? 0u : s->preset) % ENGINES[e]->npresets : 0u);
+        if (s->preset != 0xFFu && (s->preset & PROJ_USER) && k < NPART) {   /* (keep-user-sound-names) the values above */
+            uint32_t u = s->preset & (uint32_t)~PROJ_USER;                  /* are the user preset's as they were saved: */
+            t->preset = 0;                                                  /* only its slot, so the screen names it */
+            if (u < UP_SLOTS && PROJ_UP_USED(u))
+                t->user = (uint8_t)(u + 1u);
+        }
         memcpy(t->step, s->step, sizeof t->step);
         memset(t->fill, 0, sizeof t->fill);
         for (i = 0; i < NSTEP; i++) {                   /* the nudges and conditions (3 means normal: 0) */
@@ -779,7 +793,8 @@ typedef struct {
     uint32_t lights;                               /* SLOOP 2.3: the backlight (panel.c lights_word); appended,
                                                     * so 2.2 still reads its part (st_load cuts at its size) */
 } persist_t;
-_Static_assert(sizeof(side_rec_t) == 80u && sizeof(side_rec_t) <= ST_SIDE_MAX, "the side record: theme, favourites");
+_Static_assert(sizeof(side_rec_t) == 88u && sizeof(side_rec_t) <= ST_SIDE_MAX, "the side record: theme, favourites, MAX VOL");
+_Static_assert(__builtin_offsetof(side_rec_t, vcap) == 80u, "MAX VOL after the 2.7 side record (80 bytes), so 2.7+ reads its own part");
 static side_rec_t side_out;
 #define PERSIST_SIZE_V22 __builtin_offsetof(persist_t, lights)   /* the settings as 2.2 wrote them (no lights) */
 _Static_assert(sizeof(persist_t) == PERSIST_SIZE_V22 + 4u, "lights: the last word, no padding before it");
@@ -794,6 +809,7 @@ _Static_assert(__builtin_offsetof(persist_t, arrangement) == 48u && sizeof(arr_c
 #endif
 #if FELUCCA_FLASH
 static persist_t persist_saved;
+static uint8_t vcap_saved = VCAP_OFF;              /* MAX VOL as the flash has it (settings_save: written when it differs) */
 static void dsu_boot(void);
 #endif
 
@@ -914,7 +930,7 @@ UI_SMALL static void persist_boot(void)                    /* before settings_in
 #if FELUCCA_FLASH
     persist_t p;
     uint32_t f = irq_save();
-    flash_ok = FL_JEDEC_OK(FL_FAR(fl_jedec_ram)());      /* the expected 1 MiB part, else stay RAM-only */
+    flash_ok = FL_JEDEC_OK(FL_FAR(fl_jedec_ram)());      /* a known 1 MiB part (fm1_flash_id.h), else stay RAM-only */
     irq_restore(f);
     if (!flash_ok)
         return;
@@ -959,6 +975,7 @@ UI_SMALL static void persist_boot(void)                    /* before settings_in
                 side_rec_t r;
                 if (st_side_load(OBJ_SETTINGS, &r, sizeof r) == 0)
                     side_take(&r);
+                vcap_saved = vol_cap_pct;
             }
         } else if (n == (int)(8u + sizeof(panel_t)) && p.magic == 0x50455231u) {   /* "PER1": palette, panel */
             const uint32_t *w = (const uint32_t *)&p;
@@ -1102,6 +1119,7 @@ UI_SMALL static int settings_write(const persist_t *p)
         return -1;
     dsu_dirty = 0;
     fav_dirty = 0;
+    vcap_saved = (uint8_t)side_out.vcap.pct;
     memcpy(midi_saved, mp, sizeof midi_saved);
     return 0;
 }
@@ -1156,7 +1174,8 @@ UI_SMALL static void settings_save(void)
     {
         uint8_t mp[MIDI_PART];
         midi_part_fill(mp);
-        if (!memcmp(&p, &persist_saved, sizeof p) && !memcmp(mp, midi_saved, sizeof mp) && !fav_dirty)
+        if (!memcmp(&p, &persist_saved, sizeof p) && !memcmp(mp, midi_saved, sizeof mp) && !fav_dirty &&
+            vol_cap_pct == vcap_saved)
             return;                                /* unchanged: no erase cycle */
     }
     if (settings_write(&p) == 0)

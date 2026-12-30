@@ -103,6 +103,8 @@ UI_SMALL static void te_dials(int32_t y0, const char *const lab[4], const char *
 {
     uint32_t k;
     sig = studio_hash(sig, ui.msg_t ? ui.msg : "");
+    for (k = 0; k < 4u; k++)
+        kn_set(k, lab[k], val[k], "");
     for (k = 0; k < 4u; k++) {
         sig = studio_hash(sig * 7u + (uint32_t)ratio[k] + (ui.hot_t && ui.hot_col == k) * 5003u, lab[k]);
         sig = studio_hash(sig, val[k]);

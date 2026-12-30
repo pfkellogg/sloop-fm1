@@ -142,6 +142,7 @@ static volatile struct {
     uint8_t enc_last[FM1_NENC], enc_hist[FM1_NENC];
     int16_t enc_cnt[FM1_NENC];   /* transitions, + = B leads */
     int16_t enc_steps[FM1_NENC];
+    int16_t enc_phys[FM1_NENC];  /* the same, turned by hand only (FM-1 Big Screen tells the app) */
     uint16_t pad_raw[SMK_NPAD], pad_base[SMK_NPAD], pad_peak[SMK_NPAD];
     uint16_t pad_rt[SMK_NPAD];   /* the retrigger guard: above the baseline, after a release (decays) */
     uint8_t pad_lock[SMK_NPAD];  /* readings left after a note-on before the pad may start another (SMK_PAD_LOCKN) */
@@ -370,6 +371,13 @@ static void smk__keys(uint32_t now)
     uint32_t k;
     for (k = 0; k < FM1_NKEY; k++) {
         uint32_t s = smk__closed(SMK_KEYC[k][0]) | smk__closed(SMK_KEYC[k][1]) << 1, st = fm1_in.ks_stab[k];
+#ifdef FM1BS_SMK
+        uint32_t app = k >= SMK_KEY_F3 && k < SMK_KEY_F3 + 27u && (fm1bs_held_key >> (k - SMK_KEY_F3) & 1u);
+        if (app)
+            s = 3u;                                       /* FM-1 Big Screen: held on the computer's screen */
+#else
+        const uint32_t app = 0;
+#endif
         if (s == 2u)                                      /* contact 2 without 1: treat as 1 then 2 */
             s = 3u;
         if (s == st) {
@@ -391,7 +399,7 @@ static void smk__keys(uint32_t now)
         if (s == 3u && st != 3u) {                        /* contact 2 made: the note, timed from contact 1 */
             uint32_t T = 10u + (now - fm1_in.ks_t1[k]) / (100u * FM1_TICKS_PER_US);   /* stock 0.1 ms frames */
             uint32_t x = T <= 0x3FEu ? 0x3FFu - T : 1u;
-            smk__key_event(k, smk_vel7(smk_curve(smk_trim_key[k], x)));
+            smk__key_event(k, app ? 100u : smk_vel7(smk_curve(smk_trim_key[k], x)));   /* (the app: as the FM-1's keys) */
         }
         if (s == 1u && st == 3u)                          /* 3 -> 1: still down */
             continue;
@@ -407,6 +415,10 @@ static void smk__buttons(void)
         volatile uint8_t *c = &fm1_in.cnt[i];
         if (fm1_remote_btn & bit)
             closed = 1;                                /* (2.7) held over MIDI */
+#ifdef FM1BS_SMK
+        if (fm1bs_held_btn & bit)
+            closed = 1;                                /* FM-1 Big Screen: the app's presses (fm1bs_smk.h) */
+#endif
         if (closed == on) {
             *c = 0;
             continue;
@@ -447,6 +459,7 @@ static void smk__encoders(void)                    /* stock decoder: 3-state win
         if (fm1_in.enc_cnt[e] >= SMK_ENC_DIV || fm1_in.enc_cnt[e] <= -SMK_ENC_DIV) {   /* one step a detent */
             int32_t s = fm1_in.enc_cnt[e] / SMK_ENC_DIV;
             fm1_in.enc_steps[e] = (int16_t)(fm1_in.enc_steps[e] + s);
+            fm1_in.enc_phys[e] = (int16_t)(fm1_in.enc_phys[e] + s);
             fm1_in.enc_cnt[e] = (int16_t)(fm1_in.enc_cnt[e] - s * SMK_ENC_DIV);
         }
     }

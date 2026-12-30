@@ -1,6 +1,6 @@
 <p align="center"><img src="assets/logo/sloop-logo.png" alt="SLOOP" width="420"></p>
 
-# SLOOP 2.8.2 — The Complete Guide
+# SLOOP 2.8.5 — The Complete Guide
 
 Everything SLOOP does, every button, every combination, every page, in one place. This guide is written to be read from the top the first time, then used as a reference: the [cheat sheet](#26-cheat-sheet) at the end has every combination on one page.
 
@@ -194,6 +194,7 @@ The layers are **FX** (punch-in effects), **EDIT** (erase), **ARP** (note repeat
 | **OCT−** held while switching on | **USB rescue** (*SLOOP USB RESCUE*): install again from the browser |
 | **OCT− + OCT+** held while switching on | **hardware calibration**: teach each button and knob (also in the HOME menu → SYSTEM) |
 | **OCT− + OCT+** held 5 s, stopped | **update mode** (UBOOT): a countdown shows from 2 s; let go to cancel. Your work is saved first |
+| **ENV + LFO** held 1 s, then turn **MASTER** (Big Screen builds) | **Volume Clamping**, the kid-safe volume cap: the screen shows *VOL CLAMP 45%* and the sound follows MASTER; let go (*VOL CLAMP 45% SET*) and that is the loudest the FM-1 will play: MASTER's whole travel now goes from silence to that level (it still works all the way, only quieter). MASTER right up while setting: *VOL CLAMP OFF* (the default). While it is on, **PLAY glows dim red** when stopped (lit PLAY still means playing). Kept after power-off, shown at power-on while on. Holding ENV + LFO without turning MASTER only shows it. **FM-1 Big Screen** sets it too, with no buttons: its *Volume clamping* menu (OFF, 10 %–95 %), and shows a red *Volume clamping on* light whenever it is on (SysEx `F0 7D 'F' 'S' 0F v F7`, v 10–99 %, 0 = OFF; `F0 7D 'F' 'S' 0F F7` asks, the FM-1 answers the same way and says it again whenever it changes) |
 
 ---
 
