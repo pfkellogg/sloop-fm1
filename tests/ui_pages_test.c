@@ -23,6 +23,15 @@
 #include "hostsim.c"
 #undef main
 #include <assert.h>
+/* SLOOP's words on the screens (felucca.c) */
+#define BRAND_NAME "SLOOP"
+#define BRAND_SAIL_X 96
+#define BRAND_BASED "BASED ON FELUCCA"
+#define BRAND_CRASH "FELUCCA CRASH"
+#define BRAND_RESCUE "SLOOP USB RESCUE"
+#define VIS_STYLES 12u
+#define VIS_LAST_NAMES "SLOOP"
+#define VIS_N_STR "/12"
 static uint16_t screen[240*240];
 static void lcd_sync(void) {}
 static void lcd_blit(uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint16_t *p)
@@ -30,15 +39,21 @@ static void lcd_blit(uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint1
 #include "../firmware/src/gfx.c"
 static void lcd_fill(uint32_t x,uint32_t y,uint32_t w,uint32_t h,uint16_t c)
 { uint32_t i,j; assert(x+w<=240&&y+h<=240); for(j=0;j<h;j++)for(i=0;i<w;i++)screen[(y+j)*240+x+i]=swap16(c); }
-static int32_t encs[7];
+static int32_t encs[8];                             /* (8: the SMK-37 harness, tests/daw_ui_test.c, sets panel.enc 1..7) */
 static uint32_t fm1_ticks(void) { return fm1_ms * 1000u * 24u; }
 #define FM1_TICKS_PER_US 24u
-static int32_t enc_late[7];                         /* a detent the timer ISR counts just after a read (as on the FM-1, where the
+static int32_t enc_late[8];                         /* a detent the timer ISR counts just after a read (as on the FM-1, where the
                                                      * scan runs while a UI pass does): it lands in the same pass */
 static int32_t fm1_enc_take(uint32_t e) { int32_t s = encs[e]; encs[e] = enc_late[e]; enc_late[e] = 0; return s; }
 static uint8_t fm1_led[16], fm1_led_dim[16], fm1_led_bg[16];
 static volatile uint16_t fm1_led_bg_ns;
 #define FM1_NCOL 16u
+#ifndef FM1_NBTN                                    /* (tests/knob_walk_test.c: the SMK-37's 18 and 8) */
+#define FM1_NBTN 14u
+#endif
+#ifndef FM1_NENC
+#define FM1_NENC 7u
+#endif
 static const int8_t FM1_KEYMAP[5][16];
 static void fm1_led_key(uint32_t id, int on) { (void)id; (void)on; }
 static uint32_t edges_btn, notes_seen;
@@ -52,7 +67,16 @@ static struct { uint32_t magic, stage, page, home, ui_frames; } felucca_dbg;
 #define SCOPE_N 512u
 static int16_t scope_buf[SCOPE_N], scope_bufr[SCOPE_N];
 static uint32_t scope_w;
+#ifdef UI_PANEL_SMK                                 /* (tests/knob_walk_test.c: panel.c as the SMK-37 builds it, KNOB LAYOUT) */
+#define BOARD_SMK37 1
+#define SMK_ENC_MASTER 0u
+static uint8_t smk_master_enc;
+static int8_t smk_master_dir;
+#endif
 #include "../firmware/src/panel.c"
+#ifdef UI_PANEL_SMK
+#undef BOARD_SMK37
+#endif
 #include "../firmware/src/ui.c"
 static uint32_t saves, loads, erases;
 static int project_used(uint32_t i) { return i < 2; }
@@ -85,7 +109,14 @@ static void settings_save(void) {}
 #include "../firmware/src/ui_draw.c"
 #include "../firmware/src/ui_vis.c"
 #include "../firmware/src/ui_layers.c"
+#ifdef UI_MENU_SMK                                  /* (tests/daw_ui_test.c: the SMK-37 HOME menu, its stand-ins) */
+#include UI_MENU_SMK
+#define BOARD_SMK37 1
+#endif
 #include "../firmware/src/ui_menu.c"
+#ifdef UI_MENU_SMK
+#undef BOARD_SMK37
+#endif
 #include "../firmware/src/ui_input.c"
 #include "../firmware/src/splash.c"
 /* (2.7) the theme's CRC: storage.c's st_crc32 (its flash hooks unused here) */

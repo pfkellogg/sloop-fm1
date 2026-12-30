@@ -9,6 +9,11 @@
 #define main hostsim_main
 #include "hostsim.c"
 #undef main
+#if defined(CLIPPER_SYNTH) && CLIPPER_SYNTH
+#define CHOP_TRK 0                                      /* (Clipper's synth: the instrument) */
+#else
+#define CHOP_TRK 1
+#endif
 static int fails;
 static void check(int ok, const char *what) { printf("chop: %-74s %s\n", what, ok ? "ok" : "FAIL"); fails += !ok; }
 static int32_t outb[CTL * 2];
@@ -34,13 +39,13 @@ static voice_t *voice_of(track_t *t, uint32_t n)
 }
 static void run(int mode, uint32_t n1, uint32_t n2, const char *what)
 {
-    track_t *t = &trk[1];
+    track_t *t = &trk[CHOP_TRK];
     uint32_t k;
     double lv[8];
     int32_t steady, start;
     char b[200];
     host_tracks_init();
-    host_preset(t, 4, 0);                               /* SAMPLE */
+    host_preset(t, 4, 0);                               /* SAMPLE (engine 4) */
     for (k = 0; k < NVOICE; k++) memset(&t->v[k], 0, sizeof t->v[k]);
     t->nmono = 0; t->mono_note = 0;
     t->p[P_VOICE] = (int16_t)mode;

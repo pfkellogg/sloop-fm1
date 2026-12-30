@@ -1,11 +1,14 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* The FM-1's knobs (after 2.8.3; the SMK-37 version: SLOOP Pro): every page, every knob turned alone changes one value at
- * most (sloop-pro #6: on REC READY, K3 START also moved K2 LENGTH). A turn is a detent at the read and one the scan ISR counts
+/* SMK-37 (KNOB LAYOUT SMK, panel.c as the SMK-37 builds it): every page, every knob turned alone changes one value at
+ * most (issue #6: on REC READY, K3 START also moved K2 LENGTH). A turn is a detent at the read and one the scan ISR counts
  * right after it (as on the device, where the scan runs while a UI pass does: tests/ui_pages_test.c enc_late); the page,
  * HOME, the REC READY screen over each page, the synth and the drum track. What a turn changed: the global and track
  * parameters, the steps, the REC screen's MODE / LENGTH / START / QUANT, the track, the page.
  *   cc -O2 -w -Ibuild/gen -Ifirmware/src -Ifirmware/hal tests/knob_walk_test.c -lm */
 #define UI_PAGES_HARNESS_ONLY 1
+#define UI_PANEL_SMK 1
+#define FM1_NBTN 18u
+#define FM1_NENC 8u
 #include "ui_pages_test.c"
 
 typedef struct {
@@ -59,9 +62,9 @@ static uint32_t changed(char *what, size_t n)
 #undef NOTE
     return c;
 }
-static uint32_t enc_of(uint32_t role)             /* the FM-1: the encoder of a role (EN_SELECT .. EN_K4) */
+static uint32_t enc_of(uint32_t printed)          /* the encoder of the knob printed K(printed + 1) */
 {
-    return panel.enc[role] % 7u;
+    return printed ? panel.enc[printed - 1u] % FM1_NENC : SMK_ENC_MASTER;
 }
 static uint32_t bad;
 /* knob K(kn + 1) one detent (and a late one), on the screen as it is now; where: what is up */
@@ -69,7 +72,7 @@ static void turn(uint32_t kn, int32_t d, const char *where)
 {
     char what[256];
     uint32_t e = enc_of(kn), c, i;
-    for (i = 0; i < 7u; i++)
+    for (i = 0; i < 8u; i++)
         encs[i] = enc_late[i] = 0;
     ui.hot_t = 0, ui.bpm_t = 0, ui.msg_t = 0, ui.arm = 0;
     frame();                                      /* (what the last turn left settles: GLO > MIDI's channels, ui.c
@@ -83,7 +86,7 @@ static void turn(uint32_t kn, int32_t d, const char *where)
     if (c > 1u) {
         bad++;
         if (bad <= 60u)
-            printf("knob_walk: %-26s encoder role %u %+d changed %u values:%s\n", where, kn, d, c, what);
+            printf("knob_walk: %-26s K%u %+d changed %u values:%s\n", where, kn + 1u, d, c, what);
     }
 }
 
@@ -92,7 +95,8 @@ int main(int argc, char **argv)
     uint32_t i, pg, kn, t, rec;
     static track_t keep[NTRK];
     outdir = argc > 1 ? argv[1] : "build/host";
-    panel = PANEL_DEFAULT;
+    panel = PANEL_DEFAULT;                        /* (the SMK-37's: encoders 1..7 the knobs printed K2..K8) */
+    knob_layout = 1;                              /* HOME menu > SCREEN > KNOB LAYOUT: SMK (K1..K4 the dials) */
     layers_init();
     settings.palette = 4;
     palette_set(4);
@@ -109,11 +113,11 @@ int main(int argc, char **argv)
         }
     memcpy(keep, trk, sizeof keep);
     go_home(); ui.force = 1; frame();
-    {   /* sloop-pro #6, on the FM-1: REC READY (a pattern: LENGTH, START, QUANT), on TRACKS: KNOB 3 (START) */
+    {   /* issue #6, as reported: REC READY (a pattern: LENGTH, START, QUANT), on TRACKS, KNOB LAYOUT SMK: K3 */
         uint32_t ok;
         rec_count = 0; trk[0].p[P_SLEN] = 32; song.sel = 0;
         go_home(); rec_wait = 1; ui.force = 1; frame();
-        encs[enc_of(EN_K3)] = 1; enc_late[enc_of(EN_K3)] = 1; frame(); frame();
+        encs[enc_of(2)] = 1; enc_late[enc_of(2)] = 1; frame(); frame();
         ok = rec_count == 1u && trk[0].p[P_SLEN] == 32;
         check(ok, "#6 REC READY, K3 START -> count: K2 LENGTH stays 2 bars");
         printf("knob_walk: (START %u, LENGTH %d steps)\n", rec_count, trk[0].p[P_SLEN]);
@@ -126,10 +130,10 @@ int main(int argc, char **argv)
             for (kn = 0; kn < 4u; kn++) {
                 go_home(); song.sel = 0; frame();
                 rec_wait = (uint8_t)!w, ci_on = (uint8_t)!w, ft_on = (uint8_t)w;
-                for (i = 0; i < 7u; i++)
+                for (i = 0; i < 8u; i++)
                     encs[i] = enc_late[i] = 0;
                 snap(&s0);
-                encs[enc_of(EN_K1 + kn)] = 1; enc_late[enc_of(EN_K1 + kn)] = 1; frame(); frame();
+                encs[enc_of(kn)] = 1; enc_late[enc_of(kn)] = 1; frame(); frame();
                 snap(&s1);
                 n += changed(what, sizeof what) != 0u;
                 rec_wait = 0, ci_on = 0, ft_on = 0; frame();
@@ -159,8 +163,12 @@ int main(int argc, char **argv)
                 if (rec && !rec_wait)
                     continue;                     /* (the song page: no arm) */
                 snprintf(where, sizeof where, "%s%s %s", rec ? "REC READY over " : "", name, t ? "(drums)" : "(synth)");
-                for (kn = 0; kn < NE; kn++) {
-                    uint32_t r = kn;
+                for (kn = 0; kn < 8u; kn++) {
+                    uint32_t r;
+                    for (r = 0; r < NE && knob_of(r) != kn; r++)
+                        ;
+                    if (r == NE)
+                        continue;                 /* (MASTER: the volume, main.c) */
                     if (pg < NPAGES && !rec && r >= EN_K1 && PAGES[pg].scope == SC_GLOBAL &&
                         (PAGES[pg].id[r - EN_K1] == G_LOAD || PAGES[pg].id[r - EN_K1] == G_SAVE ||
                          PAGES[pg].id[r - EN_K1] == G_CLRSEQ || PAGES[pg].id[r - EN_K1] == G_INITSND ||
